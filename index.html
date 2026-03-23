@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Produção FoxMix - Google Sheets</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=JetBrains+Mono:wght@700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #020617;
+            /* slate-950 */
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .font-mono {
+            font-family: 'JetBrains+Mono', monospace;
+        }
+
+        .active-row {
+            background-color: #1e293b;
+            /* slate-800 */
+            border-color: #f97316;
+            /* orange-500 */
+            transform: scale(1.02);
+            box-shadow: 0 0 30px rgba(249, 115, 22, 0.2);
+            z-index: 10;
+        }
+
+        .row-transition {
+            transition: all 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes pulse-light {
+
+            0%,
+            100% {
+                opacity: 0.3;
+            }
+
+            50% {
+                opacity: 0.6;
+            }
+        }
+
+        .animate-pulse-custom {
+            animation: pulse-light 2s infinite;
+        }
+
+        #loading-screen {
+            background: #020617;
+            transition: opacity 0.5s ease;
+        }
+    </style>
+</head>
+
+<body class="flex flex-col">
+
+    <!-- Tela de Carregamento Inicial -->
+    <div id="loading-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center">
+        <div class="bg-orange-600 p-6 rounded-3xl mb-8 animate-bounce">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none"
+                stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="20" height="15" x="2" y="3" rx="2" />
+                <path d="M7 21h10" />
+                <path d="M12 18v3" />
+            </svg>
+        </div>
+        <div class="text-3xl font-black text-white uppercase tracking-widest">Sincronizando FoxMix...</div>
+        <p class="text-slate-500 mt-4 font-bold" id="loading-status">A conectar à base de dados Google Sheets</p>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-slate-900 border-b border-slate-800 p-6 flex justify-between items-center shadow-2xl">
+        <div class="flex items-center gap-5">
+            <div class="bg-orange-600 p-3 rounded-2xl shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="20" height="15" x="2" y="3" rx="2" />
+                    <path d="M7 21h10" />
+                    <path d="M12 18v3" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-4xl font-black tracking-tighter uppercase leading-none">Monitor de Carteira FoxMix</h1>
+                <p class="text-slate-400 font-bold flex items-center gap-2 mt-1 text-lg uppercase tracking-wider">
+                    <span class="text-orange-500">●</span> Produção Industrial Real-Time
+                </p>
+            </div>
+        </div>
+
+        <div class="text-right">
+            <div id="clock" class="text-5xl font-mono font-bold text-orange-500 leading-none">00:00:00</div>
+            <div id="date" class="text-slate-400 font-bold uppercase tracking-widest mt-1">--</div>
+        </div>
+    </header>
+
+    <!-- Resumo de Topo -->
+    <div class="grid grid-cols-3 gap-0 px-6 bg-slate-900/50 border-b border-slate-800">
+        <div class="p-6 border-r border-slate-800 text-center">
+            <p class="text-slate-500 text-sm font-black uppercase tracking-widest mb-1">Total em Carteira</p>
+            <p id="total-inicial" class="text-4xl font-black">R$ 0,00</p>
+        </div>
+        <div class="p-6 border-r border-slate-800 text-center">
+            <p class="text-slate-500 text-sm font-black uppercase tracking-widest mb-1">Saldo a Produzir</p>
+            <p id="total-saldo" class="text-4xl font-black text-orange-500">R$ 0,00</p>
+        </div>
+        <div class="p-6 text-center">
+            <p class="text-slate-500 text-sm font-black uppercase tracking-widest mb-1">Eficiência Geral</p>
+            <p id="total-perc" class="text-4xl font-black text-green-500">0.0%</p>
+        </div>
+    </div>
+
+    <!-- Main Display Area -->
+    <main class="flex-1 p-6 flex flex-col gap-4 overflow-hidden">
+        <div
+            class="grid grid-cols-12 px-8 py-3 text-slate-500 font-black uppercase text-base tracking-widest border-b border-slate-800/50 mb-2">
+            <div class="col-span-2">Nº Pedido</div>
+            <div class="col-span-2">Data</div>
+            <div class="col-span-2 text-right pr-4">Valor Inicial</div>
+            <div class="col-span-2 text-orange-400 text-right pr-4">Saldo Restante</div>
+            <div class="col-span-4 text-center">Evolução da Produção</div>
+        </div>
+
+        <div id="orders-container" class="flex-1 space-y-4 relative">
+            <!-- Gerado via JS -->
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-black p-4 flex justify-between items-center text-sm font-bold text-slate-600 tracking-tighter">
+        <div class="flex gap-6">
+            <span class="flex items-center gap-2">
+                <div id="status-dot" class="w-3 h-3 rounded-full bg-green-500"></div> <span id="status-text">DATABASE
+                    ONLINE</span>
+            </span>
+            <span id="last-update" class="uppercase tracking-widest italic opacity-50">ÚLTIMA ATUALIZAÇÃO: --</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="8" y2="12" />
+                <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+            SINCRO: GOOGLE SHEETS CSV | BRL
+        </div>
+    </footer>
+
+    <script>
+        // --- CONFIGURAÇÃO ---
+        const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRFHObAl1Avg_zSO1h7Tv5YbDqBE-B3ZleZG6HrJ3PxYzNozAfSUglgwza2TQQI2M_RUfUg9SYiWxh-/pub?output=csv';
+
+        let INITIAL_DATA = [];
+        let currentIndex = 0;
+        const container = document.getElementById('orders-container');
+
+        function formatCurrency(val) {
+            return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
+        }
+
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.toLocaleTimeString('pt-BR');
+            document.getElementById('date').textContent = now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+        }
+
+        async function fetchSheetData() {
+            try {
+                // Adicionamos um timestamp para evitar cache do navegador ao abrir localmente
+                const response = await fetch(`${SHEET_URL}&t=${new Date().getTime()}`);
+                if (!response.ok) throw new Error('Servidor Google não respondeu');
+
+                const csvText = await response.text();
+
+                // Processamento robusto de CSV
+                const allRows = csvText.split('\n').map(row => {
+                    return row.split(',').map(cell => cell.replace(/^"(.*)"$/, '$1').trim());
+                });
+
+                // Encontra o cabeçalho "PED." ignorando linhas vazias no topo
+                const headerIndex = allRows.findIndex(row => row.some(cell => String(cell).toUpperCase().includes("PED.")));
+
+                if (headerIndex === -1) {
+                    document.getElementById('loading-status').innerHTML = "<span class='text-red-500'>Erro: Coluna 'PED.' não encontrada. Verifique se publicou a aba correta.</span>";
+                    return;
+                }
+
+                const dataRows = allRows.slice(headerIndex + 1);
+
+                const newData = dataRows
+                    .filter(row => row[1] && row[1] !== "" && row[1].toUpperCase() !== "PED.")
+                    .map(row => {
+                        // Mapeamento baseado no CSV real enviado:
+                        // row[1] = PED.
+                        // row[2] = DT
+                        // row[3] = VALOR INICIAL
+                        // row[4] = VALOR SALDO
+                        // row[6] = % CONCLUSÃO
+                        const inicial = parseFloat(row[3]) || 0;
+                        const saldo = parseFloat(row[4]) || 0;
+                        let conclusao = 0;
+
+                        if (row[6]) {
+                            conclusao = parseFloat(row[6]) * 100;
+                        } else if (inicial > 0) {
+                            conclusao = ((inicial - saldo) / inicial) * 100;
+                        }
+
+                        return {
+                            id: row[1],
+                            data: row[2] || "--/--",
+                            inicial: inicial,
+                            saldo: saldo,
+                            conclusao: isFinite(conclusao) ? Math.min(100, Math.max(0, conclusao)) : 0
+                        };
+                    });
+
+                if (newData.length > 0) {
+                    INITIAL_DATA = newData;
+
+                    // Esconde o loading
+                    const ls = document.getElementById('loading-screen');
+                    if (ls) {
+                        ls.style.opacity = '0';
+                        setTimeout(() => ls.style.display = 'none', 500);
+                    }
+
+                    updateTotals();
+                    renderOrders();
+                    document.getElementById('status-text').textContent = 'CONEXÃO OK';
+                    document.getElementById('status-dot').className = 'w-3 h-3 rounded-full bg-green-500';
+                    document.getElementById('last-update').textContent = `SINCRO: ${new Date().toLocaleTimeString('pt-BR')}`;
+                } else {
+                    document.getElementById('loading-status').textContent = "Planilha lida, mas nenhum dado de pedido encontrado.";
+                }
+            } catch (error) {
+                console.error("Erro de busca:", error);
+                document.getElementById('status-text').textContent = 'ERRO DE SINCRO';
+                document.getElementById('status-dot').className = 'w-3 h-3 rounded-full bg-red-500';
+                document.getElementById('loading-status').innerHTML = `<span class='text-red-400'>Erro de Conexão Local. Tente recarregar ou verifique o link CSV.</span>`;
+            }
+        }
+
+        function renderOrders() {
+            container.innerHTML = '';
+
+            INITIAL_DATA.forEach((item, index) => {
+                const isActive = index === currentIndex;
+                const row = document.createElement('div');
+                row.className = `grid grid-cols-12 items-center px-8 py-6 rounded-2xl border row-transition ${isActive
+                        ? 'active-row bg-slate-800'
+                        : 'bg-slate-900/40 border-slate-800 opacity-40 scale-95'
+                    }`;
+
+                const progressColor = item.conclusao > 85 ? 'bg-green-500' : (item.conclusao < 30 ? 'bg-red-500' : 'bg-orange-600');
+
+                row.innerHTML = `
+                    <div class="col-span-2 text-3xl font-black tracking-tight">${item.id}</div>
+                    <div class="col-span-2 text-2xl font-bold text-slate-400">${item.data}</div>
+                    <div class="col-span-2 text-2xl font-bold text-right pr-4">${formatCurrency(item.inicial)}</div>
+                    <div class="col-span-2 text-2xl font-bold text-orange-500 text-right pr-4">${formatCurrency(item.saldo)}</div>
+                    <div class="col-span-4 flex items-center gap-8">
+                        <div class="flex-1 h-8 bg-black rounded-full border border-slate-700 overflow-hidden p-1.5 shadow-inner">
+                            <div class="h-full rounded-full transition-all duration-1000 ${progressColor} relative" style="width: ${item.conclusao}%">
+                                <div class="absolute inset-0 bg-white/20 animate-pulse-custom"></div>
+                            </div>
+                        </div>
+                        <span class="text-3xl font-black w-24 text-right ${item.conclusao > 85 ? 'text-green-500' : 'text-white'}">
+                            ${Math.round(item.conclusao)}%
+                        </span>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function updateTotals() {
+            const totals = INITIAL_DATA.reduce((acc, curr) => ({
+                inicial: acc.inicial + curr.inicial,
+                saldo: acc.saldo + curr.saldo
+            }), { inicial: 0, saldo: 0 });
+
+            const perc = totals.inicial > 0 ? ((totals.inicial - totals.saldo) / totals.inicial) * 100 : 0;
+
+            document.getElementById('total-inicial').textContent = formatCurrency(totals.inicial);
+            document.getElementById('total-saldo').textContent = formatCurrency(totals.saldo);
+            document.getElementById('total-perc').textContent = perc.toFixed(1) + '%';
+        }
+
+        function nextStep() {
+            if (INITIAL_DATA.length > 1) {
+                currentIndex = (currentIndex + 1) % INITIAL_DATA.length;
+                renderOrders();
+            }
+        }
+
+        // Início
+        updateClock();
+        fetchSheetData();
+
+        setInterval(updateClock, 1000);
+        setInterval(nextStep, 6000); // 6 segundos por item
+        setInterval(fetchSheetData, 45000); // Atualiza dados da planilha a cada 45s
+    </script>
+</body>
+
+</html>
